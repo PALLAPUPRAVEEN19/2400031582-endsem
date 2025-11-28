@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student List — Search, Filter, Sort (Demo)</title>
+  <style>
+    :root{
+      --bg:#0f1724; /* deep navy */
+      --card:#0b1220;
+      --muted:#9aa6b2;
+      --accent:#6ee7b7;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#071028 120%);color:#e6eef6}
+    .wrap{max-width:1100px;margin:32px auto;padding:20px}
+
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between}
+    h1{font-size:20px;margin:0}
+    p.lead{color:var(--muted);margin:4px 0 0;font-size:13px}
+
+    .controls{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
+    .search{flex:1;min-width:220px;display:flex;align-items:center;background:var(--glass);padding:10px;border-radius:10px;backdrop-filter: blur(6px);}
+    .search input{flex:1;border:0;background:transparent;color:inherit;font-size:15px;outline:none}
+    .select, .btn{background:var(--card);border:1px solid rgba(255,255,255,0.04);padding:8px 12px;border-radius:8px;color:var(--muted);min-width:120px}
+    .btn{cursor:pointer;color:#052; background:linear-gradient(180deg, rgba(110,231,183,0.12), rgba(110,231,183,0.06));border:0}
+
+    .meta{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:13px}
+
+    /* table */
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:14px;border:1px solid rgba(255,255,255,0.03)}
+    table{width:100%;border-collapse:collapse}
+    thead th{font-weight:600;text-align:left;padding:10px 8px;color:var(--muted);font-size:13px}
+    tbody td{padding:10px 8px;border-top:1px dashed rgba(255,255,255,0.02);vertical-align:middle}
+    tr:hover td{background:linear-gradient(90deg, rgba(255,255,255,0.01), transparent)}
+    .badge{display:inline-block;padding:6px 8px;border-radius:999px;font-size:12px;background:rgba(255,255,255,0.02);color:var(--muted)}
+    .highlight{background:linear-gradient(90deg,var(--accent), rgba(110,231,183,0.15));padding:2px 6px;border-radius:6px;color:#052}
+
+    /* responsive cards for small screens */
+    @media (max-width:700px){
+      table{display:none}
+      .grid{display:grid;gap:12px}
+      .student-card{background:var(--card);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.02);display:flex;align-items:center;gap:12px}
+      .student-card .avatar{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),transparent);display:flex;align-items:center;justify-content:center;color:#052;font-weight:700}
+      .student-card .info{flex:1}
+      .student-card .info b{display:block}
+      .student-card .meta{font-size:13px;color:var(--muted)}
+    }
+
+    /* pagination */
+    .pager{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .page{padding:8px 10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .page.active{background:var(--accent);color:#052;border:0}
+
+    /* subtle animations */
+    .fade-in{animation:fadeIn .28s ease both}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Student Directory</h1>
+        <p class="lead">Search, filter and sort students. Demo uses plain HTML/CSS/JS — drop into any project.</p>
+      </div>
+      <div class="meta">
+        <div id="resultCount">0 students</div>
+        <button class="btn" id="exportBtn" title="Export visible students to CSV">Export CSV</button>
+      </div>
+    </header>
+
+    <div class="controls">
+      <div class="search" role="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style="margin-right:8px;opacity:0.8"><path d="M21 21l-4.35-4.35" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></circle></svg>
+        <input id="searchInput" placeholder="Search by name, roll, subject..." aria-label="Search students" />
+      </div>
+
+      <select id="classFilter" class="select" aria-label="Filter by class">
+        <option value="">All Classes</option>
+      </select>
+
+      <select id="sortBy" class="select" aria-label="Sort students">
+        <option value="name">Sort: Name (A → Z)</option>
+        <option value="roll">Sort: Roll (asc)</option>
+        <option value="grade">Sort: Grade (desc)</option>
+      </select>
+
+      <div style="display:flex;gap:8px;align-items:center">
+        <label style="color:var(--muted);font-size:13px">Per page</label>
+        <select id="perPage" class="select" aria-label="Students per page">
+          <option>6</option>
+          <option selected>10</option>
+          <option>20</option>
+        </select>
+      </div>
+    </div>
+
+    <main class="card fade-in">
+      <div id="tableWrapper">
+        <table aria-live="polite">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Roll</th>
+              <th>Class</th>
+              <th>Avg Grade</th>
+              <th>Subjects</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <!-- rows injected by JS -->
+          </tbody>
+        </table>
+
+        <!-- mobile list -->
+        <div class="grid" id="mobileList" style="display:none"></div>
+      </div>
+
+      <div class="pager" id="pager"></div>
+    </main>
+
+    <footer>Tip: try typing "math" or a roll number — matches are highlighted.</footer>
+  </div>
+
+  <script>
+    // Sample data — replace with server-side JSON or API as needed
+    const students = [
+      {name:'Aarav Sharma', roll:101, class:'10-A', grade:88, subjects:['Math','Science','English']},
+      {name:'Sneha Patel', roll:102, class:'10-B', grade:91, subjects:['Math','Social','Hindi']},
+      {name:'Rohan Gupta', roll:103, class:'9-A', grade:76, subjects:['Science','Math','Hindi']},
+      {name:'Meera Iyer', roll:104, class:'10-A', grade:95, subjects:['English','Math','Art']},
+      {name:'Kabir Khan', roll:105, class:'9-B', grade:82, subjects:['Science','Math','PE']},
+      {name:'Diya Rao', roll:106, class:'8-A', grade:79, subjects:['Math','Science','English']},
+      {name:'Vikram Singh', roll:107, class:'10-C', grade:86, subjects:['Social','Math','English']},
+      {name:'Priya Menon', roll:108, class:'9-A', grade:93, subjects:['Science','English','Math']},
+      {name:'Arjun Desai', roll:109, class:'8-B', grade:68, subjects:['Art','Math','Social']},
+      {name:'Nisha Verma', roll:110, class:'10-B', grade:88, subjects:['Math','Science','Music']},
+      {name:'Sahil Kapoor', roll:111, class:'9-B', grade:74, subjects:['Science','Hindi','Math']},
+      {name:'Anika Roy', roll:112, class:'8-A', grade:90, subjects:['English','Math','Science']}
+    ];
+
+    // state
+    let state = { query:'', classFilter:'', sortBy:'name', perPage:10, page:1 };
+
+    // element refs
+    const tbody = document.getElementById('tbody');
+    const mobileList = document.getElementById('mobileList');
+    const searchInput = document.getElementById('searchInput');
+    const classFilter = document.getElementById('classFilter');
+    const sortBy = document.getElementById('sortBy');
+    const perPage = document.getElementById('perPage');
+    const pager = document.getElementById('pager');
+    const resultCount = document.getElementById('resultCount');
+    const exportBtn = document.getElementById('exportBtn');
+
+    // initialize filter options
+    const classes = Array.from(new Set(students.map(s=>s.class))).sort();
+    classes.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; classFilter.appendChild(o)});
+
+    // utility: debounce
+    function debounce(fn, wait=220){ let t; return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args), wait) }}
+
+    // perform search/filter/sort
+    function applySearch(list){
+      const q = state.query.trim().toLowerCase();
+      let filtered = list.slice();
+      if(state.classFilter){ filtered = filtered.filter(s=>s.class===state.classFilter) }
+      if(q){
+        filtered = filtered.filter(s=>{
+          const text = (s.name+' '+s.roll+' '+s.subjects.join(' ')).toLowerCase();
+          return text.includes(q);
+        });
+      }
+      // sort
+      if(state.sortBy==='name') filtered.sort((a,b)=>a.name.localeCompare(b.name));
+      if(state.sortBy==='roll') filtered.sort((a,b)=>a.roll - b.roll);
+      if(state.sortBy==='grade') filtered.sort((a,b)=>b.grade - a.grade);
+
+      return filtered;
+    }
+
+    function highlight(text, q){
+      if(!q) return escapeHtml(text);
+      const idx = text.toLowerCase().indexOf(q.toLowerCase());
+      if(idx===-1) return escapeHtml(text);
+      const before = escapeHtml(text.slice(0,idx));
+      const match = escapeHtml(text.slice(idx, idx+q.length));
+      const after = escapeHtml(text.slice(idx+q.length));
+      return `${before}<span class="highlight">${match}</span>${after}`;
+    }
+
+    function escapeHtml(str){ return String(str).replace(/[&<>\"]/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;' }[c]||c)); }
+
+    function render(){
+      const filtered = applySearch(students);
+      const total = filtered.length;
+      resultCount.textContent = `${total} student${total!==1?'s':''}`;
+
+      // pagination
+      const per = Number(state.perPage);
+      const pages = Math.max(1, Math.ceil(total/per));
+      if(state.page>pages) state.page = pages;
+      const start = (state.page-1)*per, end = start + per;
+      const pageItems = filtered.slice(start,end);
+
+      // render table rows for desktop
+      tbody.innerHTML = pageItems.map(s=>{
+        const q = state.query.trim();
+        return `<tr>
+          <td><strong>${highlight(s.name,q)}</strong><div style="color:var(--muted);font-size:13px">${highlight('Roll: '+s.roll,q)}</div></td>
+          <td>${s.roll}</td>
+          <td><span class="badge">${s.class}</span></td>
+          <td>${s.grade}</td>
+          <td>${s.subjects.map(sub=>highlight(sub,q)).join(', ')}</td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="5" style="padding:18px;color:var(--muted)">No results — try a different keyword</td></tr>`;
+
+      // render mobile cards
+      if(window.innerWidth <= 700){
+        mobileList.style.display = 'block';
+        mobileList.innerHTML = pageItems.map(s=>{
+          const q = state.query.trim();
+          return `<div class="student-card">
+            <div class="avatar">${escapeHtml(s.name.split(' ').map(n=>n[0]).slice(0,2).join(''))}</div>
+            <div class="info">
+              <b>${highlight(s.name,q)}</b>
+              <div class="meta">Roll: ${s.roll} • <span class="badge">${s.class}</span></div>
+              <div style="color:var(--muted);margin-top:6px;font-size:13px">Subjects: ${s.subjects.map(sub=>highlight(sub,q)).join(', ')} • Grade: ${s.grade}</div>
+            </div>
+          </div>`;
+        }).join('');
+      } else {
+        mobileList.style.display = 'none';
+      }
+
+      // pager
+      pager.innerHTML = '';
+      for(let i=1;i<=pages;i++){
+        const b = document.createElement('button'); b.className='page'+(i===state.page?' active':''); b.textContent = i; b.onclick = ()=>{ state.page=i; render(); };
+        pager.appendChild(b);
+      }
+
+    }
+
+    // wire inputs
+    searchInput.addEventListener('input', debounce((e)=>{ state.query = e.target.value; state.page=1; render(); }, 180));
+    classFilter.addEventListener('change', (e)=>{ state.classFilter = e.target.value; state.page=1; render(); });
+    sortBy.addEventListener('change', (e)=>{ state.sortBy = e.target.value; render(); });
+    perPage.addEventListener('change', (e)=>{ state.perPage = e.target.value; state.page=1; render(); });
+
+    // export visible students
+    exportBtn.addEventListener('click', ()=>{
+      const filtered = applySearch(students);
+      const start = (state.page-1)*Number(state.perPage), end = start + Number(state.perPage);
+      const rows = filtered.slice(start,end);
+      const csv = [ ['Name','Roll','Class','Grade','Subjects'].join(',') ].concat(rows.map(r=>[escapeCsv(r.name),r.roll,r.class,r.grade,escapeCsv(r.subjects.join('|'))].join(','))).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='students.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    function escapeCsv(s){ if(typeof s !== 'string') return s; return '"'+s.replace(/"/g,'""')+'"'; }
+
+    // keyboard shortcut: focus search with '/'
+    document.addEventListener('keydown', (e)=>{ if(e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); searchInput.focus(); }});
+
+    // initial render
+    render();
+
+    // re-render on resize for mobile/desktop switch
+    let resizeTid; window.addEventListener('resize', ()=>{ clearTimeout(resizeTid); resizeTid=setTimeout(render,120) });
+
+  </script>
+</body>
+</html>
